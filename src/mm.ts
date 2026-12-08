@@ -146,6 +146,23 @@ export const wouldParkOffActive = (binOffset: number | null, hasSwap: boolean): 
 export const strategyHaltAction = (withdrawAll: boolean, live: boolean): string =>
   withdrawAll && live ? 'withdraw all + frozen' : 'frozen, liquidity left in place';
 
+// A wallet with no pool tokens and no deployed liquidity has nothing to deploy.
+// The strategy still plans an "initial deploy" curve for it, sized from zero
+// balances, which would deploy nothing -- so the tick holds with a clear
+// reason instead of logging that plan as if it were actionable.
+export const isEmptyWallet = (
+  walletBase: bigint,
+  walletQuote: bigint,
+  ownedBase: bigint,
+  ownedQuote: bigint,
+  ownedBinCount: number,
+): boolean =>
+  walletBase === BigInt(0) &&
+  walletQuote === BigInt(0) &&
+  ownedBase === BigInt(0) &&
+  ownedQuote === BigInt(0) &&
+  ownedBinCount === 0;
+
 export const killSwitchActive = (): boolean => {
   if (CONFIG.KILL_SWITCH) return true;
   if (CONFIG.KILL_SWITCH_FILE && existsSync(CONFIG.KILL_SWITCH_FILE)) return true;
@@ -429,12 +446,19 @@ export const runTick = async (): Promise<TickResult> => {
     );
     await emergencyWithdrawAll(snapshot.poolId);
   } else if (dec.plan) {
-    const guarded = await executeGuardedPlan(dec.plan, gasStx);
-    decision = guarded.decision;
-    if (guarded.reason) reason = guarded.reason;
-    executed = guarded.executed;
-    feesPaidUstx = guarded.feesPaidUstx;
-    txIds = guarded.txIds;
+    if (isEmptyWallet(walletBase, walletQuote, ownedBase, ownedQuote, snapshot.ownedBinCount)) {
+      decision = 'hold';
+      reason =
+        'empty_wallet: wallet holds no pool tokens and owns no bins; fund the wallet before deploying';
+      logWarn(`[${TAG}] GUARDRAIL empty_wallet ${reason} -> hold`);
+    } else {
+      const guarded = await executeGuardedPlan(dec.plan, gasStx);
+      decision = guarded.decision;
+      if (guarded.reason) reason = guarded.reason;
+      executed = guarded.executed;
+      feesPaidUstx = guarded.feesPaidUstx;
+      txIds = guarded.txIds;
+    }
   }
 
   const durationSeconds = Number(((Date.now() - startMs) / 1000).toFixed(2));

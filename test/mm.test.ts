@@ -3,6 +3,7 @@ import {
   computeImbalanceBps,
   driftBps,
   isBreakerTripped,
+  isEmptyWallet,
   nextBreakerCount,
   strategyHaltAction,
   wouldParkOffActive,
@@ -98,5 +99,28 @@ describe('strategyHaltAction', () => {
   it('leaves liquidity in place otherwise', () => {
     expect(strategyHaltAction(false, true)).toBe('frozen, liquidity left in place');
     expect(strategyHaltAction(true, false)).toBe('frozen, liquidity left in place');
+  });
+});
+
+describe('isEmptyWallet', () => {
+  it('is true when the wallet holds nothing and owns no bins', () => {
+    expect(isEmptyWallet(BigInt(0), BigInt(0), BigInt(0), BigInt(0), 0)).toBe(true);
+  });
+
+  it('is false when the wallet holds base', () => {
+    expect(isEmptyWallet(BigInt(1), BigInt(0), BigInt(0), BigInt(0), 0)).toBe(false);
+  });
+
+  it('is false when the wallet holds quote', () => {
+    expect(isEmptyWallet(BigInt(0), BigInt(1), BigInt(0), BigInt(0), 0)).toBe(false);
+  });
+
+  it('is false when liquidity is owned even with an empty wallet', () => {
+    expect(isEmptyWallet(BigInt(0), BigInt(0), BigInt(1), BigInt(0), 1)).toBe(false);
+    expect(isEmptyWallet(BigInt(0), BigInt(0), BigInt(0), BigInt(1), 1)).toBe(false);
+  });
+
+  it('is false when bins are owned even with zero balances', () => {
+    expect(isEmptyWallet(BigInt(0), BigInt(0), BigInt(0), BigInt(0), 3)).toBe(false);
   });
 });
